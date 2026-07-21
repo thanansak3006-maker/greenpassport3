@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Green Passport - ระบบสะสมแต้มรักษ์โลก</title>
+    <!-- Tailwind CSS สำหรับดีไซน์ที่สวยงามและรองรับมือถือ/แท็บเล็ต -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+    
+    <!-- ดึง Firebase SDK สำหรับเชื่อมต่อฐานข้อมูลคลาวด์ออนไลน์ -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        body { font-family: 'Kanit', sans-serif; -webkit-tap-highlight-color: transparent; }
+        /* ซ่อน Scrollbar ส่วนเกินแต่ยังคงเลื่อนได้ใน iPad/มือถือ */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-stone-100 min-h-screen pb-12 text-stone-800" onclick="handleGlobalClick(event)">
+
+    <!-- แถบเมนูด้านบน (Navbar) -->
+    <nav class="bg-emerald-600 text-white p-3 md:p-4 shadow-md flex justify-between items-center sticky top-0 z-30">
+        <h1 class="text-lg md:text-xl font-bold font-serif flex items-center gap-2">
+            🌱 Green Passport
+        </h1>
+        <div id="nav-auth" class="flex gap-2 items-center text-xs md:text-sm"></div>
+    </nav>
+
+    <!-- ส่วนเนื้อหาหลัก -->
+    <main class="max-w-5xl mx-auto p-3 md:p-4 mt-2 md:mt-4">
+        
+        <!-- 1. หน้าจอล็อกอิน / ลงทะเบียน -->
+        <section id="auth-section" class="bg-white p-6 rounded-3xl shadow-sm max-w-md mx-auto my-8 md:my-12 border border-stone-200">
+            <h2 id="auth-title" class="text-2xl font-bold text-emerald-800 text-center mb-6">เข้าสู่ระบบ</h2>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs md:text-sm font-medium text-gray-700" id="label-username">ชื่อผู้ใช้ (Username / Gmail)</label>
+                    <input type="text" id="auth-username" class="w-full mt-1 p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-sm" placeholder="กรอกชื่อผู้ใช้หรือ Gmail">
+                </div>
+
+                <div id="container-email" class="hidden">
+                    <label class="block text-xs md:text-sm font-medium text-gray-700">อีเมล (Gmail)</label>
+                    <input type="email" id="auth-email" class="w-full mt-1 p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-sm" placeholder="example@gmail.com">
+                </div>
+
+                <div>
+                    <label class="block text-xs md:text-sm font-medium text-gray-700">รหัสผ่าน (Password)</label>
+                    <input type="password" id="auth-password" class="w-full mt-1 p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-sm" placeholder="••••••••">
+                </div>
+
+                <button onclick="handleAuth()" id="auth-submit-btn" class="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-3 px-4 rounded-xl transition cursor-pointer shadow-sm text-sm md:text-base">
+                    เข้าสู่ระบบ
+                </button>
+            </div>
+
+            <div class="mt-4 text-center">
+                <p id="auth-switch-text" class="text-xs md:text-sm text-gray-600">
+                    ยังไม่มีบัญชีใช่ไหม? <a href="#" onclick="toggleAuthMode(true)" class="text-emerald-600 hover:underline font-semibold">ลงทะเบียนที่นี่</a>
+                </p>
+            </div>
+        </section>
+
+        <!-- 2. หน้าจอสำหรับ USER (ผู้ใช้งานทั่วไป) -->
+        <section id="user-dashboard" class="hidden space-y-4 md:space-y-6">
+            <!-- เมนูสลับแท็บ ยูเซอร์ -->
+            <div class="flex border-b border-stone-200 bg-white rounded-t-2xl px-2 md:px-4 pt-2 gap-2 text-xs md:text-sm">
+                <button onclick="switchUserTab('missions')" id="tab-btn-missions" class="py-2.5 px-3 md:px-4 font-semibold text-emerald-600 border-b-2 border-emerald-600 cursor-pointer">🚀 ทำภารกิจ & ประวัติ</button>
+                <button onclick="switchUserTab('rewards')" id="tab-btn-rewards" class="py-2.5 px-3 md:px-4 font-semibold text-gray-500 hover:text-emerald-600 cursor-pointer">🎁 ร้านค้าแลกของรางวัล</button>
+            </div>
+
+            <!-- แผงแสดงสถิติประจำตัว -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4">
+                <div class="bg-emerald-50 text-emerald-900 p-4 md:p-6 rounded-2xl shadow-xs border border-emerald-200 text-center">
+                    <p class="text-xs md:text-sm text-emerald-700 font-medium uppercase tracking-wider">คะแนนสะสมของคุณ</p>
+                    <p class="text-3xl md:text-4xl font-bold mt-1 md:mt-2"><span id="user-points">0</span> คะแนน</p>
+                </div>
+                <div class="bg-teal-50 text-teal-900 p-4 md:p-6 rounded-2xl shadow-xs border border-teal-200 text-center">
+                    <p class="text-xs md:text-sm text-teal-700 font-medium uppercase tracking-wider">ระดับแรงค์ปัจจุบัน</p>
+                    <p class="text-xl md:text-2xl font-bold mt-2 text-teal-800" id="user-rank">🌱 ต้นกล้ารักโลก</p>
+                </div>
+                <div class="bg-stone-800 text-white p-4 md:p-6 rounded-2xl shadow-xs text-center">
+                    <p class="text-xs md:text-sm text-stone-400 font-medium uppercase tracking-wider">ลดปริมาณคาร์บอน (CO2)</p>
+                    <p class="text-3xl md:text-4xl font-bold mt-1 md:mt-2 text-emerald-400"><span id="user-co2">0.0</span> kg</p>
+                </div>
+            </div>
+
+            <!-- แท็บที่ 1: หน้าส่งภารกิจและประวัติ -->
+            <div id="user-tab-missions" class="space-y-4 md:space-y-6">
+                <div class="bg-white p-4 md:p-6 rounded-2xl shadow-sm border border-stone-200">
+                    <h3 class="text-lg md:text-xl font-bold text-gray-800 mb-1 flex items-center gap-2">🚀 เลือกภารกิจรักษ์โลกที่ทำ</h3>
+                    <p class="text-xs text-gray-500 mb-4">แนบรูปถ่ายหลักฐานในกล่องภารกิจที่คุณต้องการทำ แล้วกดปุ่ม "ส่งภารกิจนี้" ได้เลย</p>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
+                        <!-- กล่องภารกิจ 1 - 8 -->
+                        <div class="border-2 border-stone-200 p-3.5 rounded-2xl bg-stone-50 flex flex-col justify-between text-center shadow-xs">
+                            <div>
+                                <div class="text-3xl my-1">🥤</div>
+                                <h4 class="font-bold text-xs md:text-sm text-stone-800">พกกระบอกน้ำส่วนตัว</h4>
+                                <span class="inline-block mt-1 text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">+10 คะแนน</span>
+                                <p class="text-[10px] text-gray-400 mt-1">ลด CO2 0.5kg [ง่าย]</p>
+                            </div>
+                            <div class="mt-3 pt-2.5 border-t border-stone-200 text-left space-y-2">
+                                <label class="block text-[10px] font-medium text-stone-600">แนบรูปหลักฐาน:</label>
+                                <input type="file" id="file-1" accept="image/*" class="w-full p-1 border border-stone-300 rounded text-[10px] bg-white">
+                                <button onclick="submitSpecificMission('พกกระบอกน้ำส่วนตัว', 'file-1', this)" class="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2 px-2 rounded-xl text-xs transition cursor-pointer">ส่งภารกิจนี้</button>
+                            </div>
+                        </div>
+
+                        <div class="border-2 border-stone-200 p-3.5 rounded-2xl bg-stone-50 flex flex-col justify-between text-center shadow-xs">
+                            <div>
+                                <div class="text-3xl my-1">🍱</div>
+                                <h4 class="font-bold text-xs md:text-sm text-stone-800">ใช้กล่องข้าว/ปิ่นโต</h4>
+                                <span class="inline-block mt-1 text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">+15 คะแนน</span>
+                                <p class="text-[10px] text-gray-400 mt-1">ลด CO2 0.7kg [ง่าย]</p>
+                            </div>
+                            <div class="mt-3 pt-2.5 border-t border-stone-200 text-left space-y-2">
+                                <label class="block text-[10px] font-medium text-stone-600">แนบรูปหลักฐาน:</label>
+                                <input type="file" id="file-2" accept="image/*" class="w-full p-1 border border-stone-300 rounded text-[10px] bg-white">
+                                <button onclick="submitSpecificMission('ใช้กล่องข้าว/ปิ่นโต', 'file-2', this)" class="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2 px-2 rounded-xl text-xs transition cursor-pointer">ส่งภารกิจนี้</button>
+                            </div>
+                        </div>
+
+                        <div class="border-2 border-stone-200 p-3.5 rounded-2xl bg-stone-50 flex flex-col justify-between text-center shadow-xs">
+                            <div>
+                                <div class="text-3xl my-1">🗑️</div>
+                                <h4 class="font-bold text-xs md:text-sm text-stone-800">ทิ้งขยะถูกถัง/คัดแยก</h4>
+                                <span class="inline-block mt-1 text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">+15 คะแนน</span>
+                                <p class="text-[10px] text-gray-400 mt-1">ลด CO2 0.4kg [ง่าย]</p>
+                            </div>
+                            <div class="mt-3 pt-2.5 border-t border-stone-200 text-left space-y-2">
+                                <label class="block text-[10px] font-medium text-stone-600">แนบรูปหลักฐาน:</label>
+                                <input type="file" id="file-3" accept="image/*" class="w-full p-1 border border-stone-300 rounded text-[10px] bg-white">
+                                <button onclick="submitSpecificMission('ทิ้งขยะถูกถังและคัดแยก', 'file-3', this)" class="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2 px-2 rounded-xl text-xs transition cursor-pointer">ส่งภารกิจนี้</button>
+                            </div>
+                        </div>
+
+                        <div class="border-2 border-stone-200 p-3.5 rounded-2xl bg-stone-50 flex flex-col justify-between text-center shadow-xs">
+                            <div>
+                                <div class="text-3xl my-1">🛍️</div>
+                                <h4 class="font-bold text-xs md:text-sm text-stone-800">งดถุงพลาสติก/หลอด</h4>
+                                <span class="inline-block mt-1 text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">+20 คะแนน</span>
+                                <p class="text-[10px] text-gray-400 mt-1">ลด CO2 0.8kg [ปานกลาง]</p>
+                            </div>
+                            <div class="mt-3 pt-2.5 border-t border-stone-200 text-left space-y-2">
+                                <label class="block text-[10px] font-medium text-stone-600">แนบรูปหลักฐาน:</label>
+                                <input type="file" id="file-4" accept="image/*" class="w-full p-1 border border-stone-300 rounded text-[10px] bg-white">
+                                <button onclick="submitSpecificMission('ปฏิเสธรับถุงพลาสติก/หลอด', 'file-4', this)" class="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2 px-2 rounded-xl text-xs transition cursor-pointer">ส่งภารกิจนี้</button>
+                            </div>
+                        </div>
+
+                        <div class="border-2 border-stone-200 p-3.5 rounded-2xl bg-stone-50 flex flex-col justify-between text-center shadow-xs">
+                            <div>
+                                <div class="text-3xl my-1">🚲</div>
+                                <h4 class="font-bold text-xs md:text-sm text-stone-800">เดิน/ปั่นจักรยานมาเรียน</h4>
+                                <span class="inline-block mt-1 text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">+30 คะแนน</span>
+                                <p class="text-[10px] text-gray-400 mt-1">ลด CO2 2.0kg [ปานกลาง]</p>
+                            </div>
+                            <div class="mt-3 pt-2.5 border-t border-stone-200 text-left space-y-2">
+                                <label class="block text-[10px] font-medium text-stone-600">แนบรูปหลักฐาน:</label>
+                                <input type="file" id="file-5" accept="image/*" class="w-full p-1 border border-stone-300 rounded text-[10px] bg-white">
+                                <button onclick="submitSpecificMission('เดินหรือปั่นจักรยานมาเรียน', 'file-5', this)" class="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2 px-2 rounded-xl text-xs transition cursor-pointer">ส่งภารกิจนี้</button>
+                            </div>
+                        </div>
+
+                        <div class="border-2 border-stone-200 p-3.5 rounded-2xl bg-stone-50 flex flex-col justify-between text-center shadow-xs">
+                            <div>
+                                <div class="text-3xl my-1">🚌</div>
+                                <h4 class="font-bold text-xs md:text-sm text-stone-800">ใช้ขนส่งสาธารณะ/คาร์พูล</h4>
+                                <span class="inline-block mt-1 text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">+35 คะแนน</span>
+                                <p class="text-[10px] text-gray-400 mt-1">ลด CO2 2.5kg [ปานกลาง]</p>
+                            </div>
+                            <div class="mt-3 pt-2.5 border-t border-stone-200 text-left space-y-2">
+                                <label class="block text-[10px] font-medium text-stone-600">แนบรูปหลักฐาน:</label>
+                                <input type="file" id="file-6" accept="image/*" class="w-full p-1 border border-stone-300 rounded text-[10px] bg-white">
+                                <button onclick="submitSpecificMission('ใช้ระบบขนส่งสาธารณะ/คาร์พูล', 'file-6', this)" class="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2 px-2 rounded-xl text-xs transition cursor-pointer">ส่งภารกิจนี้</button>
+                            </div>
+                        </div>
+
+                        <div class="border-2 border-stone-200 p-3.5 rounded-2xl bg-stone-50 flex flex-col justify-between text-center shadow-xs">
+                            <div>
+                                <div class="text-3xl my-1">🌳</div>
+                                <h4 class="font-bold text-xs md:text-sm text-stone-800">ปลูกต้นไม้/ดูแลสวน</h4>
+                                <span class="inline-block mt-1 text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">+50 คะแนน</span>
+                                <p class="text-[10px] text-gray-400 mt-1">ลด CO2 5.0kg [ยาก]</p>
+                            </div>
+                            <div class="mt-3 pt-2.5 border-t border-stone-200 text-left space-y-2">
+                                <label class="block text-[10px] font-medium text-stone-600">แนบรูปหลักฐาน:</label>
+                                <input type="file" id="file-7" accept="image/*" class="w-full p-1 border border-stone-300 rounded text-[10px] bg-white">
+                                <button onclick="submitSpecificMission('ปลูกต้นไม้หรือดูแลสวน', 'file-7', this)" class="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2 px-2 rounded-xl text-xs transition cursor-pointer">ส่งภารกิจนี้</button>
+                            </div>
+                        </div>
+
+                        <div class="border-2 border-stone-200 p-3.5 rounded-2xl bg-stone-50 flex flex-col justify-between text-center shadow-xs">
+                            <div>
+                                <div class="text-3xl my-1">🧹</div>
+                                <h4 class="font-bold text-xs md:text-sm text-stone-800">จิตอาสาเก็บขยะชุมชน</h4>
+                                <span class="inline-block mt-1 text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">+80 คะแนน</span>
+                                <p class="text-[10px] text-gray-400 mt-1">ลด CO2 8.0kg [ท้าทาย]</p>
+                            </div>
+                            <div class="mt-3 pt-2.5 border-t border-stone-200 text-left space-y-2">
+                                <label class="block text-[10px] font-medium text-stone-600">แนบรูปหลักฐาน:</label>
+                                <input type="file" id="file-8" accept="image/*" class="w-full p-1 border border-stone-300 rounded text-[10px] bg-white">
+                                <button onclick="submitSpecificMission('กิจกรรมจิตอาสาเก็บขยะชุมชน', 'file-8', this)" class="w-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2 px-2 rounded-xl text-xs transition cursor-pointer">ส่งภารกิจนี้</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white p-4 md:p-6 rounded-2xl shadow-sm border border-stone-200">
+                    <h3 class="text-base md:text-lg font-bold text-gray-800 mb-3">📜 ประวัติภารกิจของคุณ</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs md:text-sm border-collapse min-w-[500px]">
+                            <thead>
+                                <tr class="bg-stone-100 text-stone-700 border-b">
+                                    <th class="p-3 rounded-l-lg">ภารกิจที่ส่ง</th>
+                                    <th class="p-3">หลักฐาน</th>
+                                    <th class="p-3">สถานะ / เหตุผล</th>
+                                    <th class="p-3 text-right rounded-r-lg">คะแนนที่ได้รับ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="user-history-table"></tbody>
+                            <tfoot id="user-history-footer" class="bg-emerald-50/60 font-bold border-t border-emerald-200">
+                                <tr>
+                                    <td colspan="3" class="p-3 text-stone-700 text-right">รวมคะแนนทั้งหมดที่อนุมัติแล้ว:</td>
+                                    <td class="p-3 text-right text-emerald-700 text-sm md:text-base" id="user-total-approved-points">0 คะแนน</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- แท็บที่ 2: ร้านค้าแลกของรางวัล -->
+            <div id="user-tab-rewards" class="hidden space-y-4 md:space-y-6">
+                <div class="bg-white p-4 md:p-6 rounded-2xl shadow-sm border border-stone-200">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4 md:mb-6 pb-4 border-b">
+                        <div>
+                            <h3 class="text-lg md:text-xl font-bold text-gray-800">🎁 รายการแลกรับของรางวัลรักษ์โลก</h3>
+                            <p class="text-xs text-gray-500">ส่งคำขอแลกของรางวัล (คะแนนจะถูกหัก และรอแอดมินกดยืนยันการมอบของรางวัล)</p>
+                        </div>
+                        <button onclick="toggleUserChatModal(true)" class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2.5 px-4 rounded-xl shadow-sm text-xs md:text-sm flex items-center justify-center gap-2 transition cursor-pointer">
+                            💬 สอบถามแอดมิน <span id="user-unread-badge" class="hidden bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">มีข้อความใหม่</span>
+                        </button>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 md:gap-6 mb-6">
+                        <div class="border border-stone-200 p-4 md:p-5 rounded-2xl bg-stone-50 text-center flex flex-col justify-between">
+                            <div>
+                                <span class="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-0.5 rounded-full">50 คะแนน</span>
+                                <h4 class="font-bold text-base md:text-lg text-stone-800 mt-2">ปากการีไซเคิลรักษ์โลก</h4>
+                                <p class="text-xs text-stone-500 mt-1">ปากกาลูกลื่นผลิตจากวัสดุรีไซเคิล 100%</p>
+                            </div>
+                            <button onclick="claimReward(50, 'ปากการีไซเคิลรักษ์โลก')" class="mt-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2 rounded-xl text-xs md:text-sm transition cursor-pointer">ส่งคำขอแลกรางวัล</button>
+                        </div>
+
+                        <div class="border border-stone-200 p-4 md:p-5 rounded-2xl bg-stone-50 text-center flex flex-col justify-between">
+                            <div>
+                                <span class="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-0.5 rounded-full">100 คะแนน</span>
+                                <h4 class="font-bold text-base md:text-lg text-stone-800 mt-2">ถุงผ้าพับได้ Green Passport</h4>
+                                <p class="text-xs text-stone-500 mt-1">ถุงผ้าพกพาสะดวก พกใส่กระเป๋าได้ทุกวัน</p>
+                            </div>
+                            <button onclick="claimReward(100, 'ถุงผ้าพับได้ Green Passport')" class="mt-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2 rounded-xl text-xs md:text-sm transition cursor-pointer">ส่งคำขอแลกรางวัล</button>
+                        </div>
+
+                        <div class="border border-stone-200 p-4 md:p-5 rounded-2xl bg-stone-50 text-center flex flex-col justify-between">
+                            <div>
+                                <span class="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-0.5 rounded-full">150 คะแนน</span>
+                                <h4 class="font-bold text-base md:text-lg text-stone-800 mt-2">ชุดหลอดสแตนเลส + แปรงทำความสะอาด</h4>
+                                <p class="text-xs text-stone-500 mt-1">พร้อมซองผ้าพกพา ใช้ซ้ำได้ยาวนาน</p>
+                            </div>
+                            <button onclick="claimReward(150, 'ชุดหลอดสแตนเลส')" class="mt-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2 rounded-xl text-xs md:text-sm transition cursor-pointer">ส่งคำขอแลกรางวัล</button>
+                        </div>
+
+                        <div class="border border-stone-200 p-4 md:p-5 rounded-2xl bg-stone-50 text-center flex flex-col justify-between">
+                            <div>
+                                <span class="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-0.5 rounded-full">200 คะแนน</span>
+                                <h4 class="font-bold text-base md:text-lg text-stone-800 mt-2">กระบอกน้ำสแตนเลสเก็บความเย็น</h4>
+                                <p class="text-xs text-stone-500 mt-1">ขนาด 500ml เก็บความเย็นได้ 12 ชั่วโมง</p>
+                            </div>
+                            <button onclick="claimReward(200, 'กระบอกน้ำสแตนเลสเก็บความเย็น')" class="mt-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2 rounded-xl text-xs md:text-sm transition cursor-pointer">ส่งคำขอแลกรางวัล</button>
+                        </div>
+
+                        <div class="border border-stone-200 p-4 md:p-5 rounded-2xl bg-stone-50 text-center flex flex-col justify-between">
+                            <div>
+                                <span class="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-0.5 rounded-full">250 คะแนน</span>
+                                <h4 class="font-bold text-base md:text-lg text-stone-800 mt-2">กล่องข้าวพกพาลายลิมิเต็ด</h4>
+                                <p class="text-xs text-stone-500 mt-1">กล่องข้าวฟางข้าวสาลี เข้าไมโครเวฟได้</p>
+                            </div>
+                            <button onclick="claimReward(250, 'กล่องข้าวพกพาลายลิมิเต็ด')" class="mt-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2 rounded-xl text-xs md:text-sm transition cursor-pointer">ส่งคำขอแลกรางวัล</button>
+                        </div>
+
+                        <div class="border border-stone-200 p-4 md:p-5 rounded-2xl bg-stone-50 text-center flex flex-col justify-between">
+                            <div>
+                                <span class="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-0.5 rounded-full">300 คะแนน</span>
+                                <h4 class="font-bold text-base md:text-lg text-stone-800 mt-2">เสื้อยืด Green Hero Edition</h4>
+                                <p class="text-xs text-stone-500 mt-1">เสื้อยืดคอตตอนรีไซเคิล สกรีนลายพิเศษ</p>
+                            </div>
+                            <button onclick="claimReward(300, 'เสื้อยืด Green Hero Edition')" class="mt-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-2 rounded-xl text-xs md:text-sm transition cursor-pointer">ส่งคำขอแลกรางวัล</button>
+                        </div>
+                    </div>
+
+                    <!-- ตารางประวัติการขอแลกรางวัลของ ยูเซอร์ -->
+                    <div class="border-t pt-4 md:pt-6">
+                        <h4 class="font-bold text-sm md:text-base text-gray-800 mb-3">📜 ประวัติการขอแลกของรางวัลของคุณ</h4>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs md:text-sm border-collapse min-w-[500px]">
+                                <thead>
+                                    <tr class="bg-stone-100 text-stone-700 border-b">
+                                        <th class="p-3 rounded-l-lg">ของรางวัลที่ขอแลก</th>
+                                        <th class="p-3">คะแนนที่ใช้</th>
+                                        <th class="p-3">วันที่ส่งคำขอ</th>
+                                        <th class="p-3 text-right rounded-r-lg">สถานะ / เหตุผล</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="user-reward-history-table"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. หน้าจอสำหรับ ADMIN (ผู้ดูแลระบบ) -->
+        <section id="admin-dashboard" class="hidden space-y-4 md:space-y-6">
+            <!-- สถิติรวมฝั่งแอดมิน -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4">
+                <div class="bg-blue-50 text-blue-900 p-4 md:p-6 rounded-2xl shadow-xs border border-blue-200 text-center">
+                    <p class="text-xs md:text-sm text-blue-700 font-medium uppercase tracking-wider">จำนวนผู้ใช้งานทั้งหมด</p>
+                    <p class="text-2xl md:text-3xl font-bold mt-1 md:mt-2"><span id="admin-stat-users">0</span> คน</p>
+                </div>
+                <div class="bg-emerald-50 text-emerald-900 p-4 md:p-6 rounded-2xl shadow-xs border border-emerald-200 text-center">
+                    <p class="text-xs md:text-sm text-emerald-700 font-medium uppercase tracking-wider">คะแนนรวมในระบบ</p>
+                    <p class="text-2xl md:text-3xl font-bold mt-1 md:mt-2"><span id="admin-stat-points">0</span> คะแนน</p>
+                </div>
+                <div class="bg-purple-50 text-purple-900 p-4 md:p-6 rounded-2xl shadow-xs border border-purple-200 text-center">
+                    <p class="text-xs md:text-sm text-purple-700 font-medium uppercase tracking-wider">คำขอแลกรางวัลค้างตรวจ</p>
+                    <p class="text-2xl md:text-3xl font-bold mt-1 md:mt-2 text-purple-700"><span id="admin-stat-pending-rewards">0</span> รายการ</p>
+                </div>
+            </div>
+
+            <!-- ส่วนแชทตอบกลับสมาชิกสำหรับแอดมิน -->
+            <div id="admin-chat-section" class="bg-white p-4 md:p-6 rounded-2xl shadow-sm border-t-4 border-blue-500">
+                <div class="flex justify-between items-center mb-2">
+                    <h3 class="text-lg md:text-xl font-bold text-blue-900">💬 ระบบแชทตอบกลับสมาชิก</h3>
+                    <button onclick="closeAdminChat()" id="btn-close-admin-chat" class="hidden bg-stone-200 hover:bg-stone-300 text-stone-700 text-xs font-bold py-1 px-3 rounded-lg transition cursor-pointer">✕ ปิดแชท</button>
+                </div>
+                <p class="text-xs text-gray-500 mb-3">👈 คลิกเลือกสมาชิกเพื่อสนทนา (ตอบเสร็จคลิกพื้นที่ว่างข้างนอกเพื่อออกจากหน้าแชทได้ทันที)</p>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4 h-96 border rounded-2xl overflow-hidden bg-stone-50">
+                    <div id="admin-chat-user-list" class="border-r overflow-y-auto p-2 space-y-1 bg-white">
+                        <!-- รายชื่อผู้แชทจะขึ้นตรงนี้ -->
+                    </div>
+                    <div class="md:col-span-2 flex flex-col justify-between p-3 bg-white h-full overflow-hidden">
+                        <div id="admin-chat-box" class="flex-1 overflow-y-auto space-y-2 p-3 border rounded-xl bg-stone-50 mb-2 max-h-[300px]">
+                            <p class="text-center text-gray-400 text-xs my-auto">👈 โปรดเลือกสมาชิกจากเมนูด้านซ้ายเพื่อเริ่มการสนทนา</p>
+                        </div>
+                        <div class="flex gap-2 items-center">
+                            <label for="admin-chat-file" class="cursor-pointer bg-stone-100 hover:bg-stone-200 p-2 rounded-xl text-lg border border-stone-300 transition opacity-50" id="label-admin-chat-file">📷</label>
+                            <input type="file" id="admin-chat-file" accept="image/*" class="hidden" disabled onchange="sendAdminChatMessage(true)">
+                            
+                            <input type="text" id="admin-chat-input" placeholder="เลือกสมาชิกฝั่งซ้ายก่อนเพื่อพิมพ์ข้อความ..." class="flex-1 p-2 border border-stone-300 rounded-xl text-xs md:text-sm" disabled>
+                            <button onclick="sendAdminChatMessage(false)" id="btn-admin-send-chat" class="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white px-3 md:px-4 py-2 rounded-xl font-bold text-xs md:text-sm transition cursor-pointer disabled:bg-gray-300" disabled>ส่ง</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ตาราง 1: คำขอแลกของรางวัลที่รออนุมัติ -->
+            <div class="bg-white p-4 md:p-6 rounded-2xl shadow-sm border-t-4 border-purple-500">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-3">
+                    <h3 class="text-lg md:text-xl font-bold text-purple-800">🎁 คำขอแลกของรางวัลที่รออนุมัติ</h3>
+                    <input type="text" id="search-pending-rewards" oninput="listenToAdminData()" placeholder="🔍 ค้นหา Username / Email..." class="p-2 border border-stone-300 rounded-xl text-xs w-full sm:w-64 bg-stone-50">
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs md:text-sm border-collapse min-w-[550px]">
+                        <thead>
+                            <tr class="bg-purple-100/70 text-purple-900 font-semibold">
+                                <th class="p-3 rounded-l-lg">ผู้ขอแลก (Email)</th>
+                                <th class="p-3">ของรางวัล</th>
+                                <th class="p-3">คะแนนที่ใช้</th>
+                                <th class="p-3">วันที่ขอแลก</th>
+                                <th class="p-3 text-center rounded-r-lg">จัดการคำขอ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-pending-rewards-table"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ตารางประวัติการคัดกรองคำขอแลกของรางวัลทั้งหมดฝั่งแอดมิน -->
+            <div class="bg-white p-4 md:p-6 rounded-2xl shadow-sm border-t-4 border-teal-500">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-3">
+                    <h3 class="text-lg md:text-xl font-bold text-teal-800">📜 ประวัติการคัดกรองคำขอแลกของรางวัลทั้งหมด</h3>
+                    <input type="text" id="search-history-rewards" oninput="listenToAdminData()" placeholder="🔍 ค้นหา Username / Email..." class="p-2 border border-stone-300 rounded-xl text-xs w-full sm:w-64 bg-stone-50">
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs md:text-sm border-collapse min-w-[600px]">
+                        <thead>
+                            <tr class="bg-teal-50 text-teal-900 font-semibold border-b border-teal-200">
+                                <th class="p-3 rounded-l-lg">ผู้ขอแลก (Email)</th>
+                                <th class="p-3">ของรางวัล</th>
+                                <th class="p-3">คะแนนที่ใช้</th>
+                                <th class="p-3">วันที่ขอแลก</th>
+                                <th class="p-3 text-center rounded-r-lg">ผลการตรวจสอบ / เหตุผล</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-reward-history-table"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ตาราง 2: ภารกิจรักษ์โลกที่รอตรวจสอบ -->
+            <div class="bg-white p-4 md:p-6 rounded-2xl shadow-sm border-t-4 border-amber-500">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-3">
+                    <h3 class="text-lg md:text-xl font-bold text-amber-800">📥 รายการภารกิจที่รอตรวจสอบอนุมัติ</h3>
+                    <input type="text" id="search-pending-missions" oninput="listenToAdminData()" placeholder="🔍 ค้นหา Username / Email..." class="p-2 border border-stone-300 rounded-xl text-xs w-full sm:w-64 bg-stone-50">
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs md:text-sm border-collapse min-w-[500px]">
+                        <thead>
+                            <tr class="bg-stone-200 text-stone-700 font-semibold">
+                                <th class="p-3 rounded-l-lg">ผู้ส่ง (Email)</th>
+                                <th class="p-3">ภารกิจ</th>
+                                <th class="p-3">รูปถ่ายหลักฐาน</th>
+                                <th class="p-3 text-center rounded-r-lg">จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-pending-table"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ประวัติการตรวจสอบภารกิจทั้งหมด (แยกรายอีเมล + ปุ่มลบสมาชิก + ค้นหา Username) -->
+            <div class="bg-white p-4 md:p-6 rounded-2xl shadow-sm border-t-4 border-stone-500">
+                <h3 class="text-lg md:text-xl font-bold text-stone-800 mb-1">👥 ประวัติสมาชิกและภารกิจแยกตามอีเมล</h3>
+                <p class="text-xs text-gray-500 mb-3">คลิกเลือกอีเมลด้านล่างเพื่อดูประวัติภารกิจ หรือกดปุ่มลบเพื่อลบสมาชิกออกจากระบบ</p>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
+                    <div class="border border-stone-200 rounded-xl p-3 bg-stone-50 max-h-96 overflow-y-auto">
+                        <input type="text" id="search-user-list" oninput="listenToAdminData()" placeholder="🔍 ค้นหา Username..." class="p-2 mb-2 border border-stone-300 rounded-xl text-xs w-full bg-white">
+                        <div id="admin-user-list" class="space-y-1"></div>
+                    </div>
+
+                    <div class="md:col-span-2 border border-stone-200 rounded-xl p-3 md:p-4 bg-white">
+                        <h4 id="admin-selected-user-title" class="font-bold text-emerald-800 border-b pb-2 mb-3 text-xs md:text-sm">โปรดเลือกอีเมลฝั่งซ้ายมือเพื่อดูประวัติ</h4>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs md:text-sm border-collapse min-w-[400px]">
+                                <thead>
+                                    <tr class="bg-stone-100 text-stone-700 font-semibold border-b">
+                                        <th class="p-2 rounded-l-lg">ภารกิจที่ส่ง</th>
+                                        <th class="p-2">รูปถ่าย</th>
+                                        <th class="p-2">ผลการตรวจ/เหตุผล</th>
+                                        <th class="p-2 text-right rounded-r-lg">คะแนน</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="admin-user-detail-table">
+                                    <tr><td colspan="4" class="p-4 text-center text-gray-400">ยังไม่ได้เลือกสมาชิก</td></tr>
+                                </tbody>
+                                <tfoot id="admin-user-detail-footer" class="hidden bg-emerald-50/60 font-bold border-t border-emerald-200">
+                                    <tr>
+                                        <td colspan="3" class="p-2 text-stone-700 text-right">รวมคะแนนภารกิจที่อนุมัติแล้ว:</td>
+                                        <td class="p-2 text-right text-emerald-700" id="admin-user-total-approved-points">0 คะแนน</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal กล่องแชทฝั่ง ยูเซอร์ -->
+    <div id="user-chat-modal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-3 md:p-4">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-xl flex flex-col h-[85vh] max-h-[550px] overflow-hidden">
+            <div class="bg-emerald-600 text-white p-3.5 flex justify-between items-center shrink-0">
+                <h3 class="font-bold text-sm md:text-base flex items-center gap-2">💬 สนทนากับแอดมิน</h3>
+                <button onclick="toggleUserChatModal(false)" class="text-white hover:bg-emerald-700 rounded-full w-7 h-7 flex items-center justify-center font-bold cursor-pointer">✕</button>
+            </div>
+            <div id="user-chat-box" class="flex-1 p-3 md:p-4 overflow-y-auto space-y-3 bg-stone-50"></div>
+            <div class="p-3 bg-white border-t flex gap-2 items-center shrink-0">
+                <label for="user-chat-file" class="cursor-pointer bg-stone-100 hover:bg-stone-200 p-2 rounded-xl text-lg border border-stone-300 transition">📷</label>
+                <input type="file" id="user-chat-file" accept="image/*" class="hidden" onchange="sendUserChatMessage(true)">
+                
+                <input type="text" id="user-chat-input" placeholder="พิมพ์ข้อความสอบถาม..." class="flex-1 p-2 border border-stone-300 rounded-xl text-xs md:text-sm focus:ring-emerald-500">
+                <button onclick="sendUserChatMessage(false)" class="bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs md:text-sm transition cursor-pointer">ส่ง</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal ป๊อปอัปสำหรับขยายดูรูปภาพขนาดใหญ่ -->
+    <div id="image-modal" class="fixed inset-0 bg-black/80 z-50 hidden flex items-center justify-center p-3">
+        <div class="relative max-w-2xl w-full bg-white rounded-2xl p-2 overflow-hidden">
+            <button onclick="closeImageModal()" class="absolute top-3 right-3 bg-stone-800 text-white w-8 h-8 rounded-full font-bold text-sm z-10 cursor-pointer">✕</button>
+            <img id="modal-img-target" src="" class="w-full max-h-[80vh] object-contain rounded-xl">
+        </div>
+    </div>
+
+    <script>
+        // --- ⚙️ เชื่อมต่อเข้ากับ Firebase Project ของคุณแบบสมบูรณ์ ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyCtyBewXd2f20-Vf_5vp2w25wdPuCU4YkE",
+            authDomain: "green-passport-39dbe.firebaseapp.com",
+            databaseURL: "https://green-passport-39dbe-default-rtdb.firebaseio.com",
+            projectId: "green-passport-39dbe",
+            storageBucket: "green-passport-39dbe.firebasestorage.app",
+            messagingSenderId: "778148460100",
+            appId: "1:778148460100:web:06a568b7127c32eb906e11",
+            measurementId: "G-X5TYNMRLWY"
+        };
+        
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const database = firebase.database();
+
+        let isSignUpMode = false;
+        let currentUser = null;
+        let selectedAdminChatEmail = null;
+        let isUserChatOpen = false;
+
+        function toggleAuthMode(mode) {
+            isSignUpMode = mode;
+            document.getElementById('auth-title').innerText = mode ? 'ลงทะเบียนสมาชิกใหม่' : 'เข้าสู่ระบบ';
+            document.getElementById('auth-submit-btn').innerText = mode ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ';
+            document.getElementById('label-username').innerText = mode ? 'ตั้งชื่อผู้ใช้ (Username)' : 'ชื่อผู้ใช้ (Username / Gmail)';
+            document.getElementById('auth-username').placeholder = mode ? 'ตั้งชื่อผู้ใช้ของคุณ' : 'กรอกชื่อผู้ใช้หรือ Gmail';
+            
+            const emailContainer = document.getElementById('container-email');
+            if (mode) {
+                emailContainer.classList.remove('hidden');
+            } else {
+                emailContainer.classList.add('hidden');
+            }
+
+            document.getElementById('auth-switch-text').innerHTML = mode ? 
+                'มีบัญชีอยู่แล้วใช่ไหม? <a href="#" onclick="toggleAuthMode(false)" class="text-emerald-600 hover:underline font-semibold">เข้าสู่ระบบที่นี่</a>' :
+                'ยังไม่มีบัญชีใช่ไหม? <a href="#" onclick="toggleAuthMode(true)" class="text-emerald-600 hover:underline font-semibold">ลงทะเบียนที่นี่</a>';
+        }
+
+        // ระบบยืนยันตัวตน (ล็อกอิน / สมัครสมาชิก ห้าม Username ซ้ำ!)
+        function handleAuth() {
+            const usernameInput = document.getElementById('auth-username').value.trim();
+            const password = document.getElementById('auth-password').value.trim();
+
+            if (!usernameInput || !password) {
+                alert('กรุณากรอกข้อมูลให้ครบถ้วน');
+                return;
+            }
+
+            // บัญชีแอดมินสูงสุด
+            if (!isSignUpMode && (usernameInput === "admin@greenpassport.com" || usernameInput === "admin") && password === "GreenAdmin2026!") {
+                currentUser = { email: "admin@greenpassport.com", username: "Admin", role: 'admin' };
+                localStorage.setItem('green_passport_session', JSON.stringify(currentUser));
+                showDashboard();
+                return;
+            }
+
+            if (isSignUpMode) {
+                const emailInput = document.getElementById('auth-email').value.trim();
+                if (!emailInput) { alert('กรุณากรอกอีเมล (Gmail)'); return; }
+
+                const safeKey = emailInput.replace(/\./g, ',');
+
+                database.ref('users').once('value', (snapshot) => {
+                    const usersData = snapshot.val() || {};
+                    let isUsernameTaken = false;
+
+                    // เช็กห้าม Username ซ้ำเด็ดขาด!
+                    Object.values(usersData).forEach(u => {
+                        if (u.username && u.username.toLowerCase() === usernameInput.toLowerCase()) {
+                            isUsernameTaken = true;
+                        }
+                    });
+
+                    if (isUsernameTaken) {
+                        alert(`⚠️ ชื่อผู้ใช้ (Username) "${usernameInput}" มีผู้ใช้งานแล้ว โปรดใช้ชื่ออื่น`);
+                        return;
+                    }
+
+                    if (usersData[safeKey]) {
+                        alert('⚠️ อีเมลนี้เคยลงทะเบียนไว้แล้วในระบบ');
+                        return;
+                    }
+
+                    // บันทึกข้อมูลขึ้นคลาวด์
+                    database.ref('users/' + safeKey).set({
+                        username: usernameInput,
+                        email: emailInput,
+                        password: password,
+                        points: 0,
+                        co2: 0.0,
+                        rank: '🌱 ต้นกล้ารักโลก'
+                    }).then(() => {
+                        alert('🎉 ลงทะเบียนสมาชิกสำเร็จแล้ว! กรุณาเข้าสู่ระบบ');
+                        toggleAuthMode(false);
+                    });
+                });
+            } else {
+                database.ref('users').once('value', (snapshot) => {
+                    const users = snapshot.val() || {};
+                    let foundUser = null;
+
+                    Object.values(users).forEach(u => {
+                        if ((u.username === usernameInput || u.email === usernameInput) && u.password === password) {
+                            foundUser = u;
+                        }
+                    });
+
+                    if (foundUser) {
+                        currentUser = { email: foundUser.email, username: foundUser.username, role: 'user', ...foundUser };
+                        localStorage.setItem('green_passport_session', JSON.stringify(currentUser));
+                        showDashboard();
+                    } else {
+                        alert('ชื่อผู้ใช้ หรือ รหัสผ่านไม่ถูกต้อง');
+                    }
+                });
+            }
+        }
+
+        function handleGlobalClick(event) {
+            if (currentUser && currentUser.role === 'admin' && selectedAdminChatEmail) {
+                const chatSection = document.getElementById('admin-chat-section');
+                if (chatSection && !chatSection.contains(event.target)) {
+                    closeAdminChat();
+                }
+            }
+        }
+
+        function closeAdminChat() {
+            selectedAdminChatEmail = null;
+            document.getElementById('admin-chat-input').disabled = true;
+            document.getElementById('admin-chat-input').value = '';
+            document.getElementById('admin-chat-input').placeholder = 'เลือกสมาชิกฝั่งซ้ายก่อนเพื่อพิมพ์ข้อความ...';
+            document.getElementById('btn-admin-send-chat').disabled = true;
+            document.getElementById('admin-chat-file').disabled = true;
+            document.getElementById('label-admin-chat-file').classList.add('opacity-50');
+            document.getElementById('btn-close-admin-chat').classList.add('hidden');
+            
+            document.getElementById('admin-chat-box').innerHTML = `
+                <p class="text-center text-gray-400 text-xs my-auto">👈 โปรดเลือกสมาชิกจากเมนูด้านซ้ายเพื่อเริ่มการสนทนา</p>
+            `;
+            listenToAdminData();
+        }
+
+        function getPointsFromMissionName(missionName) {
+            if (missionName.includes("กระบอกน้ำ")) return 10;
+            if (missionName.includes("กล่องข้าว")) return 15;
+            if (missionName.includes("ทิ้งขยะ")) return 15;
+            if (missionName.includes("งดถุงพลาสติก") || missionName.includes("ปฏิเสธรับถุง")) return 20;
+            if (missionName.includes("เดินหรือปั่นจักรยาน")) return 30;
+            if (missionName.includes("ขนส่งสาธารณะ")) return 35;
+            if (missionName.includes("ปลูกต้นไม้")) return 50;
+            if (missionName.includes("จิตอาสา")) return 80;
+            return 0;
+        }
+
+        window.onload = function() {
+            const savedUser = localStorage.getItem('green_passport_session');
+            if (savedUser) {
+                currentUser = JSON.parse(savedUser);
+                if (currentUser.role === 'user') {
+                    const safeKey = currentUser.email.replace(/\./g, ',');
+                    database.ref('users/' + safeKey).on('value', (snapshot) => {
+                        if(snapshot.exists()) {
+                            currentUser = { email: currentUser.email, username: currentUser.username, role: 'user', ...snapshot.val() };
+                            updateUserStats();
+                            fetchUserMissions();
+                            fetchUserRewardHistory();
+                        }
+                    });
+                }
+                showDashboard();
+            }
+        };
+
+        function switchUserTab(tabName) {
+            const missionsTab = document.getElementById('user-tab-missions');
+            const rewardsTab = document.getElementById('user-tab-rewards');
+            const btnMissions = document.getElementById('tab-btn-missions');
+            const btnRewards = document.getElementById('tab-btn-rewards');
+
+            if (tabName === 'missions') {
+                missionsTab.classList.remove('hidden');
+                rewardsTab.classList.add('hidden');
+                btnMissions.className = "py-2.5 px-3 md:px-4 font-semibold text-emerald-600 border-b-2 border-emerald-600 cursor-pointer";
+                btnRewards.className = "py-2.5 px-3 md:px-4 font-semibold text-gray-500 hover:text-emerald-600 cursor-pointer";
+            } else {
+                missionsTab.classList.add('hidden');
+                rewardsTab.classList.remove('hidden');
+                btnMissions.className = "py-2.5 px-3 md:px-4 font-semibold text-gray-500 hover:text-emerald-600 cursor-pointer";
+                btnRewards.className = "py-2.5 px-3 md:px-4 font-semibold text-emerald-600 border-b-2 border-emerald-600 cursor-pointer";
+            }
+        }
+
+        function openImageModal(imgUrl) {
+            document.getElementById('modal-img-target').src = imgUrl;
+            document.getElementById('image-modal').classList.remove('hidden');
+        }
+
+        function closeImageModal() {
+            document.getElementById('image-modal').classList.add('hidden');
+        }
+
+        function showDashboard() {
+            document.getElementById('auth-section').classList.add('hidden');
+            const displayName = currentUser.username || currentUser.email;
+            document.getElementById('nav-auth').innerHTML = `
+                <span class="self-center bg-emerald-700 px-2.5 py-1 rounded-full border border-emerald-500 text-xs md:text-sm">👤 ${displayName}</span>
+                <button onclick="logout()" class="bg-red-500 hover:bg-red-600 text-white font-semibold py-1 px-2.5 rounded-lg transition cursor-pointer text-xs md:text-sm">ออกจากระบบ</button>
+            `;
+
+            if (currentUser.role === 'admin') {
+                document.getElementById('admin-dashboard').classList.remove('hidden');
+                listenToAdminData();
+            } else {
+                document.getElementById('user-dashboard').classList.remove('hidden');
+                updateUserStats();
+                fetchUserMissions();
+                fetchUserRewardHistory();
+                listenToUserChat();
+            }
+        }
+
+        function logout() {
+            currentUser = null;
+            localStorage.removeItem('green_passport_session');
+            document.getElementById('user-dashboard').classList.add('hidden');
+            document.getElementById('admin-dashboard').classList.add('hidden');
+            document.getElementById('auth-section').classList.remove('hidden');
+            document.getElementById('nav-auth').innerHTML = '';
+            toggleAuthMode(false);
+        }
+
+        function updateUserStats() {
+            if(currentUser.role !== 'user') return;
+            document.getElementById('user-points').innerText = currentUser.points || 0;
+            document.getElementById('user-rank').innerText = currentUser.rank || '🌱 ต้นกล้ารักโลก';
+            document.getElementById('user-co2').innerText = Number(currentUser.co2 || 0).toFixed(1);
+        }
+
+        function submitSpecificMission(missionName, inputId, btnElement) {
+            const fileInput = document.getElementById(inputId);
+            if (fileInput.files.length === 0) { alert(`โปรดแนบรูปถ่ายหลักฐานสำหรับภารกิจ "${missionName}"`); return; }
+
+            const originalText = btnElement.innerText;
+            btnElement.disabled = true;
+            btnElement.innerText = 'กำลังส่ง...';
+
+            const file = fileInput.files[0];
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const MAX_WIDTH = 450; 
+                    let width = img.width;
+                    let height = img.height;
+                    if (width > MAX_WIDTH) { height *= MAX_WIDTH / width; width = MAX_WIDTH; }
+                    
+                    canvas.width = width; canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+                    
+                    const compressedBase64 = canvas.toDataURL('image/jpeg', 0.45);
+
+                    const missionId = Date.now().toString();
+                    const newMission = {
+                        id: missionId,
+                        userEmail: currentUser.email,
+                        username: currentUser.username || currentUser.email,
+                        missionName: missionName,
+                        image: compressedBase64,
+                        status: 'รออนุมัติ',
+                        timestamp: new Date().toLocaleDateString('th-TH') + ' ' + new Date().toLocaleTimeString('th-TH', {hour: '2-digit', minute:'2-digit'})
+                    };
+
+                    database.ref('missions/' + missionId).set(newMission).then(() => {
+                        alert(`⚡ ส่งภารกิจ "${missionName}" สำเร็จ! ข้อมูลอัปเดตบนหน้าจอแอดมินแล้ว`);
+                        fileInput.value = '';
+                        btnElement.disabled = false;
+                        btnElement.innerText = originalText;
+                    });
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function fetchUserMissions() {
+            database.ref('missions').on('value', (snapshot) => {
+                const tbody = document.getElementById('user-history-table');
+                tbody.innerHTML = '';
+                let hasData = false;
+                let totalApprovedPoints = 0;
+                const list = [];
+                
+                snapshot.forEach(child => {
+                    const m = child.val();
+                    if(m.userEmail === currentUser.email) {
+                        list.push(m);
+                        hasData = true;
+                    }
+                });
+
+                if(!hasData) {
+                    tbody.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-gray-400">ยังไม่มีการทำภารกิจในระบบ</td></tr>`;
+                    document.getElementById('user-total-approved-points').innerText = `0 คะแนน`;
+                    return;
+                }
+
+                list.reverse().forEach(m => {
+                    let statusColor = 'text-amber-600 bg-amber-50';
+                    let earnedPoints = 0;
+                    let reasonText = m.reason ? `<span class="block text-[10px] text-red-500 mt-0.5">เหตุผล: ${m.reason}</span>` : '';
+                    
+                    if (m.status === 'อนุมัติแล้ว') {
+                        statusColor = 'text-emerald-600 bg-emerald-50';
+                        earnedPoints = getPointsFromMissionName(m.missionName);
+                        totalApprovedPoints += earnedPoints;
+                    } else if (m.status === 'ปฏิเสธ') {
+                        statusColor = 'text-red-600 bg-red-50';
+                    }
+
+                    tbody.innerHTML += `
+                        <tr class="border-b border-stone-100 hover:bg-stone-50">
+                            <td class="p-3 font-medium">${m.missionName} <span class="block text-[10px] text-gray-400">${m.timestamp}</span></td>
+                            <td class="p-3"><img src="${m.image}" onclick="openImageModal('${m.image}')" class="w-10 h-10 object-cover rounded-lg shadow-2xs cursor-pointer hover:opacity-80"></td>
+                            <td class="p-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold ${statusColor}">${m.status}</span>${reasonText}</td>
+                            <td class="p-3 text-right font-bold ${earnedPoints > 0 ? 'text-emerald-600' : 'text-gray-400'}">${earnedPoints > 0 ? '+' + earnedPoints : '0'} คะแนน</td>
+                        </tr>`;
+                });
+
+                document.getElementById('user-total-approved-points').innerText = `${totalApprovedPoints} คะแนน`;
+            });
+        }
+
+        function fetchUserRewardHistory() {
+            database.ref('reward_claims').on('value', (snapshot) => {
+                const tbody = document.getElementById('user-reward-history-table');
+                tbody.innerHTML = '';
+                let hasData = false;
+                const list = [];
+
+                snapshot.forEach(child => {
+                    const item = child.val();
+                    if(item.userEmail === currentUser.email) {
+                        list.push(item);
+                        hasData = true;
+                    }
+                });
+
+                if(!hasData) {
+                    tbody.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-gray-400">ยังไม่มีประวัติการขอแลกของรางวัล</td></tr>`;
+                    return;
+                }
+
+                list.reverse().forEach(item => {
+                    let badgeColor = 'text-purple-700 bg-purple-100';
+                    let reasonText = item.reason ? `<span class="block text-[10px] text-red-500 mt-0.5">เหตุผล: ${item.reason}</span>` : '';
+
+                    if (item.status === 'อนุมัติแล้ว') badgeColor = 'text-emerald-700 bg-emerald-100';
+                    if (item.status === 'ปฏิเสธ (คืนคะแนน)') badgeColor = 'text-red-700 bg-red-100';
+
+                    tbody.innerHTML += `
+                        <tr class="border-b border-stone-100 hover:bg-stone-50">
+                            <td class="p-3 font-semibold text-stone-800">${item.rewardName}</td>
+                            <td class="p-3 text-amber-700 font-bold">-${item.cost} คะแนน</td>
+                            <td class="p-3 text-gray-500 text-xs">${item.timestamp}</td>
+                            <td class="p-3 text-right"><span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeColor}">${item.status}</span>${reasonText}</td>
+                        </tr>
+                    `;
+                });
+            });
+        }
+
+        function claimReward(cost, rewardName) {
+            const safeKey = currentUser.email.replace(/\./g, ',');
+            if ((currentUser.points || 0) < cost) { 
+                alert(`คะแนนสะสมของคุณยังไม่พอ (ต้องใช้ ${cost} คะแนน)`); 
+                return; 
+            }
+            
+            if (confirm(`คุณต้องการใช้ ${cost} คะแนนเพื่อขอแลก "${rewardName}" ใช่หรือไม่?`)) {
+                database.ref('users/' + safeKey).once('value', (snapshot) => {
+                    let userData = snapshot.val();
+                    userData.points -= cost;
+                    
+                    const claimId = Date.now().toString();
+                    const newClaim = {
+                        id: claimId,
+                        userEmail: currentUser.email,
+                        username: currentUser.username || currentUser.email,
+                        rewardName: rewardName,
+                        cost: cost,
+                        status: 'รอแอดมินอนุมัติ',
+                        timestamp: new Date().toLocaleDateString('th-TH') + ' ' + new Date().toLocaleTimeString('th-TH', {hour: '2-digit', minute:'2-digit'})
+                    };
+
+                    const updates = {};
+                    updates['users/' + safeKey] = userData;
+                    updates['reward_claims/' + claimId] = newClaim;
+
+                    database.ref().update(updates).then(() => {
+                        alert(`🎉 ส่งคำขอแลก "${rewardName}" เรียบร้อยแล้ว! โปรดรอแอดมินอนุมัติและรับของรางวัลที่จุดบริการ`);
+                    });
+                });
+            }
+        }
+
+        // --- 💬 ระบบแชท Realtime ฝั่ง ยูเซอร์ ---
+        function toggleUserChatModal(show) {
+            isUserChatOpen = show;
+            const modal = document.getElementById('user-chat-modal');
+            if (show) {
+                modal.classList.remove('hidden');
+                markAdminMessagesAsRead();
+                const chatBox = document.getElementById('user-chat-box');
+                chatBox.scrollTop = chatBox.scrollHeight;
+            } else {
+                modal.classList.add('hidden');
+            }
+        }
+
+        function markAdminMessagesAsRead() {
+            if(!currentUser || currentUser.role !== 'user') return;
+            const safeKey = currentUser.email.replace(/\./g, ',');
+            database.ref('chats/' + safeKey).once('value', (snapshot) => {
+                const messages = snapshot.val() || {};
+                const updates = {};
+                Object.entries(messages).forEach(([msgId, msg]) => {
+                    if (msg.sender === 'แอดมิน' && !msg.read) {
+                        updates[`chats/${safeKey}/${msgId}/read`] = true;
+                    }
+                });
+                if (Object.keys(updates).length > 0) database.ref().update(updates);
+            });
+        }
+
+        function listenToUserChat() {
+            const safeKey = currentUser.email.replace(/\./g, ',');
+            database.ref('chats/' + safeKey).on('value', (snapshot) => {
+                const chatBox = document.getElementById('user-chat-box');
+                const unreadBadge = document.getElementById('user-unread-badge');
+                
+                const isAtBottom = chatBox.scrollHeight - chatBox.clientHeight <= chatBox.scrollTop + 50;
+
+                chatBox.innerHTML = '';
+                const messages = snapshot.val() || {};
+
+                let unreadCount = 0;
+                Object.values(messages).forEach(msg => {
+                    if (msg.sender === 'แอดมิน' && !msg.read) unreadCount++;
+                });
+
+                if (unreadCount > 0 && !isUserChatOpen) {
+                    unreadBadge.classList.remove('hidden');
+                    unreadBadge.innerText = `${unreadCount} ข้อความใหม่`;
+                } else {
+                    unreadBadge.classList.add('hidden');
+                    if (isUserChatOpen) markAdminMessagesAsRead();
+                }
+
+                if (Object.keys(messages).length === 0) {
+                    chatBox.innerHTML = `<p class="text-center text-gray-400 text-xs my-auto">ทักทายสอบถามแอดมินได้เลยครับ!</p>`;
+                    return;
+                }
+
+                Object.values(messages).forEach(msg => {
+                    const isMe = msg.sender === currentUser.email;
+                    const readText = (isMe && msg.read) ? ' ✓ อ่านแล้ว' : '';
+                    
+                    let msgContent = msg.image 
+                        ? `<img src="${msg.image}" onclick="openImageModal('${msg.image}')" class="max-w-[180px] rounded-lg cursor-pointer border mb-1 hover:opacity-90">`
+                        : `${msg.text}`;
+
+                    chatBox.innerHTML += `
+                        <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'}">
+                            <div class="max-w-[85%] p-2.5 rounded-2xl text-xs ${isMe ? 'bg-emerald-600 text-white rounded-br-none' : 'bg-white border border-stone-200 text-stone-800 rounded-bl-none shadow-2xs'}">
+                                ${msgContent}
+                            </div>
+                            <span class="text-[9px] text-gray-400 mt-0.5 px-1">${msg.timestamp} <strong class="text-emerald-600">${readText}</strong></span>
+                        </div>
+                    `;
+                });
+
+                if (isAtBottom || isUserChatOpen) {
+                    chatBox.scrollTop = chatBox.scrollHeight;
+                }
+            });
+        }
+
+        function sendUserChatMessage(isImage = false) {
+            const safeKey = currentUser.email.replace(/\./g, ',');
+
+            if (isImage) {
+                const fileInput = document.getElementById('user-chat-file');
+                if (fileInput.files.length === 0) return;
+                const file = fileInput.files[0];
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = new Image();
+                    img.onload = function() {
+                        const canvas = document.createElement('canvas');
+                        const MAX_WIDTH = 400;
+                        let w = img.width, h = img.height;
+                        if (w > MAX_WIDTH) { h *= MAX_WIDTH / w; w = MAX_WIDTH; }
+                        canvas.width = w; canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        const base64 = canvas.toDataURL('image/jpeg', 0.4);
+
+                        const msgId = Date.now().toString();
+                        database.ref(`chats/${safeKey}/${msgId}`).set({
+                            sender: currentUser.email,
+                            image: base64,
+                            read: false,
+                            timestamp: new Date().toLocaleTimeString('th-TH', {hour: '2-digit', minute:'2-digit'})
+                        }).then(() => { fileInput.value = ''; });
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            } else {
+                const input = document.getElementById('user-chat-input');
+                const text = input.value.trim();
+                if (!text) return;
+
+                const msgId = Date.now().toString();
+                database.ref(`chats/${safeKey}/${msgId}`).set({
+                    sender: currentUser.email,
+                    text: text,
+                    read: false,
+                    timestamp: new Date().toLocaleTimeString('th-TH', {hour: '2-digit', minute:'2-digit'})
+                }).then(() => { input.value = ''; });
+            }
+        }
+
+        // --- 💬 ระบบแชท & ดาต้าฝั่ง แอดมิน (พร้อมช่องค้นหา Username + ใส่เหตุผลเมื่อปฏิเสธ) ---
+        let allMissionsCache = [];
+        function listenToAdminData() {
+            const searchUserTerm = (document.getElementById('search-user-list')?.value || '').toLowerCase();
+            const searchPendingRewardTerm = (document.getElementById('search-pending-rewards')?.value || '').toLowerCase();
+            const searchHistoryRewardTerm = (document.getElementById('search-history-rewards')?.value || '').toLowerCase();
+            const searchPendingMissionTerm = (document.getElementById('search-pending-missions')?.value || '').toLowerCase();
+
+            database.ref('chats').on('value', (chatSnapshot) => {
+                const allChats = chatSnapshot.val() || {};
+                
+                database.ref('users').once('value', (userSnapshot) => {
+                    const usersData = userSnapshot.val() || {};
+                    const userListContainer = document.getElementById('admin-user-list');
+                    const chatUserList = document.getElementById('admin-chat-user-list');
+                    
+                    userListContainer.innerHTML = '';
+                    chatUserList.innerHTML = '';
+
+                    document.getElementById('admin-stat-users').innerText = Object.keys(usersData).length;
+
+                    let totalPoints = 0;
+                    Object.entries(usersData).forEach(([key, u]) => {
+                        totalPoints += (u.points || 0);
+                        const email = key.replace(/,/g, '.');
+                        const username = u.username || email;
+                        const displayName = `${username} (${email})`;
+
+                        // ตัวกรองค้นหา Username ฝั่งแอดมิน
+                        if (searchUserTerm && !username.toLowerCase().includes(searchUserTerm) && !email.toLowerCase().includes(searchUserTerm)) {
+                            return;
+                        }
+
+                        const userMsgs = allChats[key] || {};
+                        const totalMsgs = Object.keys(userMsgs).length;
+                        
+                        let unreadMsgs = 0;
+                        Object.values(userMsgs).forEach(m => {
+                            if (m.sender !== 'แอดมิน' && !m.read) unreadMsgs++;
+                        });
+
+                        userListContainer.innerHTML += `
+                            <div class="p-2 hover:bg-emerald-50 rounded-lg text-xs md:text-sm text-stone-700 flex justify-between items-center transition border-b border-stone-100 last:border-none">
+                                <button onclick="renderAdminUserDetail('${email}')" class="truncate font-medium text-left flex-1 cursor-pointer hover:text-emerald-700">
+                                    ${displayName}
+                                    <span class="block text-[10px] text-emerald-600 font-bold">${u.points || 0} คะแนน</span>
+                                </button>
+                                <button onclick="deleteUser('${email}')" class="ml-2 bg-red-100 hover:bg-red-200 text-red-600 px-2 py-1 rounded-md text-[10px] font-bold transition cursor-pointer">
+                                    🗑️ ลบ
+                                </button>
+                            </div>
+                        `;
+
+                        let isSelected = selectedAdminChatEmail === email;
+                        let activeStyle = isSelected ? 'bg-blue-100 border-blue-400 font-bold' : 'hover:bg-blue-50 border-stone-100';
+                        let badgeHtml = unreadMsgs > 0 
+                            ? `<span class="bg-red-500 text-white font-bold text-[9px] px-1.5 py-0.5 rounded-full ml-1">🔴 ${unreadMsgs} ใหม่</span>` 
+                            : `<span class="text-stone-400 text-[10px] ml-1">(${totalMsgs})</span>`;
+
+                        chatUserList.innerHTML += `
+                            <button onclick="selectAdminChatUser('${email}')" class="w-full text-left p-2 rounded-xl text-xs transition border ${activeStyle} cursor-pointer text-stone-700 flex justify-between items-center">
+                                <span class="truncate">📧 ${username}</span>
+                                ${badgeHtml}
+                            </button>
+                        `;
+                    });
+                    document.getElementById('admin-stat-points').innerText = totalPoints;
+                });
+            });
+
+            // ตารางคำขอแลกรางวัล
+            database.ref('reward_claims').on('value', (claimSnapshot) => {
+                const pendingRewardsTbody = document.getElementById('admin-pending-rewards-table');
+                const historyRewardsTbody = document.getElementById('admin-reward-history-table');
+                
+                pendingRewardsTbody.innerHTML = '';
+                historyRewardsTbody.innerHTML = '';
+                
+                let pendingRewardsCount = 0;
+                const pendingClaims = [];
+                const historyClaims = [];
+
+                claimSnapshot.forEach(child => {
+                    const claim = child.val();
+                    const searchTarget = `${claim.username || ''} ${claim.userEmail}`.toLowerCase();
+
+                    if(claim.status === 'รอแอดมินอนุมัติ') {
+                        if (!searchPendingRewardTerm || searchTarget.includes(searchPendingRewardTerm)) {
+                            pendingClaims.push(claim);
+                        }
+                        pendingRewardsCount++;
+                    } else {
+                        if (!searchHistoryRewardTerm || searchTarget.includes(searchHistoryRewardTerm)) {
+                            historyClaims.push(claim);
+                        }
+                    }
+                });
+
+                document.getElementById('admin-stat-pending-rewards').innerText = pendingRewardsCount;
+
+                if (pendingClaims.length === 0) {
+                    pendingRewardsTbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-purple-700 font-medium text-xs md:text-sm">ไม่มีคำขอแลกของรางวัลที่ค้างตรวจสอบ 🎉</td></tr>`;
+                } else {
+                    pendingClaims.reverse().forEach(claim => {
+                        pendingRewardsTbody.innerHTML += `
+                            <tr class="border-b border-stone-200 hover:bg-purple-50/40">
+                                <td class="p-3 font-semibold text-stone-800">${claim.username || claim.userEmail} <span class="block text-[10px] text-gray-400">${claim.userEmail}</span></td>
+                                <td class="p-3 font-bold text-purple-900">${claim.rewardName}</td>
+                                <td class="p-3 font-bold text-amber-700">-${claim.cost} คะแนน</td>
+                                <td class="p-3 text-xs text-gray-500">${claim.timestamp}</td>
+                                <td class="p-3 text-center">
+                                    <div class="flex justify-center gap-1.5">
+                                        <button onclick="reviewRewardClaim('${claim.id}', '${claim.userEmail}', ${claim.cost}, 'approve')" class="bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition cursor-pointer">อนุมัติ</button>
+                                        <button onclick="reviewRewardClaim('${claim.id}', '${claim.userEmail}', ${claim.cost}, 'reject')" class="bg-red-500 hover:bg-red-600 active:bg-red-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition cursor-pointer">ปฏิเสธ</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        `;
+                    });
+                }
+
+                if (historyClaims.length === 0) {
+                    historyRewardsTbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-gray-400 text-xs md:text-sm">ยังไม่มีประวัติการคัดกรองคำขอแลกรางวัล</td></tr>`;
+                } else {
+                    historyClaims.reverse().forEach(claim => {
+                        let badgeStyle = claim.status === 'อนุมัติแล้ว' ? 'text-emerald-700 bg-emerald-100' : 'text-red-700 bg-red-100';
+                        let reasonText = claim.reason ? `<span class="block text-[10px] text-red-500 mt-0.5">เหตุผล: ${claim.reason}</span>` : '';
+
+                        historyRewardsTbody.innerHTML += `
+                            <tr class="border-b border-stone-100 hover:bg-stone-50 text-xs md:text-sm">
+                                <td class="p-3 font-medium text-stone-700">${claim.username || claim.userEmail} <span class="block text-[10px] text-gray-400">${claim.userEmail}</span></td>
+                                <td class="p-3 font-semibold text-stone-800">${claim.rewardName}</td>
+                                <td class="p-3 font-bold text-stone-600">-${claim.cost} คะแนน</td>
+                                <td class="p-3 text-xs text-gray-400">${claim.timestamp}</td>
+                                <td class="p-3 text-center"><span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeStyle}">${claim.status}</span>${reasonText}</td>
+                            </tr>
+                        `;
+                    });
+                }
+            });
+
+            // ตารางภารกิจรออนุมัติ
+            database.ref('missions').on('value', (missionSnapshot) => {
+                const pendingTbody = document.getElementById('admin-pending-table');
+                pendingTbody.innerHTML = '';
+                
+                let hasPending = false;
+                const pendingList = [];
+                allMissionsCache = [];
+
+                missionSnapshot.forEach(child => {
+                    const m = child.val();
+                    allMissionsCache.push(m);
+
+                    const searchTarget = `${m.username || ''} ${m.userEmail}`.toLowerCase();
+
+                    if(m.status === 'รออนุมัติ') {
+                        if (!searchPendingMissionTerm || searchTarget.includes(searchPendingMissionTerm)) {
+                            pendingList.push(m);
+                        }
+                        hasPending = true;
+                    }
+                });
+
+                if(!hasPending || pendingList.length === 0) {
+                    pendingTbody.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-emerald-600 font-medium text-xs md:text-sm">ไม่มีรายการค้างตรวจสอบในขณะนี้ 🎉</td></tr>`;
+                } else {
+                    pendingList.reverse().forEach(m => {
+                        pendingTbody.innerHTML += `
+                            <tr class="border-b border-stone-200 hover:bg-stone-50">
+                                <td class="p-3 font-semibold text-stone-700">${m.username || m.userEmail} <span class="block text-[10px] text-gray-400">${m.userEmail}</span></td>
+                                <td class="p-3 text-stone-600">${m.missionName} <span class="block text-[10px] text-gray-400">${m.timestamp}</span></td>
+                                <td class="p-3"><img src="${m.image}" onclick="openImageModal('${m.image}')" class="w-12 h-12 md:w-16 md:h-16 object-cover rounded-lg border border-gray-300 cursor-pointer hover:scale-105 transition"></td>
+                                <td class="p-3 text-center">
+                                    <div class="flex justify-center gap-1.5">
+                                        <button onclick="reviewMission('${m.id}', '${m.userEmail}', 'approve')" class="bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition cursor-pointer">อนุมัติ</button>
+                                        <button onclick="reviewMission('${m.id}', '${m.userEmail}', 'reject')" class="bg-red-500 hover:bg-red-600 active:bg-red-700 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition cursor-pointer">ปฏิเสธ</button>
+                                    </div>
+                                </td>
+                            </tr>`;
+                    });
+                }
+            });
+        }
+
+        function selectAdminChatUser(email) {
+            selectedAdminChatEmail = email;
+            document.getElementById('admin-chat-input').disabled = false;
+            document.getElementById('admin-chat-input').placeholder = `พิมพ์ตอบกลับ ${email}...`;
+            document.getElementById('btn-admin-send-chat').disabled = false;
+            document.getElementById('admin-chat-file').disabled = false;
+            document.getElementById('label-admin-chat-file').classList.remove('opacity-50');
+            document.getElementById('btn-close-admin-chat').classList.remove('hidden');
+
+            const safeKey = email.replace(/\./g, ',');
+            
+            database.ref('chats/' + safeKey).once('value', (snapshot) => {
+                const messages = snapshot.val() || {};
+                const updates = {};
+                Object.entries(messages).forEach(([msgId, msg]) => {
+                    if (msg.sender !== 'แอดมิน' && !msg.read) {
+                        updates[`chats/${safeKey}/${msgId}/read`] = true;
+                    }
+                });
+                if (Object.keys(updates).length > 0) database.ref().update(updates);
+            });
+
+            database.ref('chats/' + safeKey).on('value', (snapshot) => {
+                const chatBox = document.getElementById('admin-chat-box');
+                const isAtBottom = chatBox.scrollHeight - chatBox.clientHeight <= chatBox.scrollTop + 50;
+
+                chatBox.innerHTML = '';
+                const messages = snapshot.val() || {};
+
+                if (Object.keys(messages).length === 0) {
+                    chatBox.innerHTML = `<p class="text-center text-gray-400 text-xs my-auto">ยังไม่มีข้อความสนทนากับ ${email}</p>`;
+                    return;
+                }
+
+                Object.values(messages).forEach(msg => {
+                    const isMe = msg.sender === 'แอดมิน';
+                    const readText = (isMe && msg.read) ? ' ✓ อ่านแล้ว' : '';
+
+                    let msgContent = msg.image 
+                        ? `<img src="${msg.image}" onclick="openImageModal('${msg.image}')" class="max-w-[180px] rounded-lg cursor-pointer border mb-1 hover:opacity-90">`
+                        : `${msg.text}`;
+
+                    chatBox.innerHTML += `
+                        <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'}">
+                            <div class="max-w-[85%] p-2 rounded-xl text-xs ${isMe ? 'bg-blue-600 text-white rounded-br-none' : 'bg-white border border-stone-200 text-stone-800 rounded-bl-none shadow-2xs'}">
+                                ${msgContent}
+                            </div>
+                            <span class="text-[9px] text-gray-400 mt-0.5 px-1">${msg.sender} (${msg.timestamp}) <strong class="text-blue-600">${readText}</strong></span>
+                        </div>
+                    `;
+                });
+
+                if (isAtBottom) {
+                    chatBox.scrollTop = chatBox.scrollHeight;
+                }
+            });
+        }
+
+        function sendAdminChatMessage(isImage = false) {
+            if (!selectedAdminChatEmail) return;
+            const safeKey = selectedAdminChatEmail.replace(/\./g, ',');
+
+            if (isImage) {
+                const fileInput = document.getElementById('admin-chat-file');
+                if (fileInput.files.length === 0) return;
+                const file = fileInput.files[0];
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = new Image();
+                    img.onload = function() {
+                        const canvas = document.createElement('canvas');
+                        const MAX_WIDTH = 400;
+                        let w = img.width, h = img.height;
+                        if (w > MAX_WIDTH) { h *= MAX_WIDTH / w; w = MAX_WIDTH; }
+                        canvas.width = w; canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        const base64 = canvas.toDataURL('image/jpeg', 0.4);
+
+                        const msgId = Date.now().toString();
+                        database.ref(`chats/${safeKey}/${msgId}`).set({
+                            sender: 'แอดมิน',
+                            image: base64,
+                            read: false,
+                            timestamp: new Date().toLocaleTimeString('th-TH', {hour: '2-digit', minute:'2-digit'})
+                        }).then(() => { fileInput.value = ''; });
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            } else {
+                const input = document.getElementById('admin-chat-input');
+                const text = input.value.trim();
+                if (!text) return;
+
+                const msgId = Date.now().toString();
+                database.ref(`chats/${safeKey}/${msgId}`).set({
+                    sender: 'แอดมิน',
+                    text: text,
+                    read: false,
+                    timestamp: new Date().toLocaleTimeString('th-TH', {hour: '2-digit', minute:'2-digit'})
+                }).then(() => { input.value = ''; });
+            }
+        }
+
+        function deleteUser(email) {
+            if (confirm(`⚠️ คุณแน่ใจหรือไม่ที่จะลบสมาชิก "${email}" ออกจากระบบ? (การลบนี้จะไม่สามารถยกเลิกได้)`)) {
+                const safeKey = email.replace(/\./g, ',');
+                database.ref('users/' + safeKey).remove().then(() => {
+                    database.ref('chats/' + safeKey).remove();
+                    alert(`ลบสมาชิก "${email}" เรียบร้อยแล้ว`);
+                    document.getElementById('admin-selected-user-title').innerText = 'โปรดเลือกอีเมลฝั่งซ้ายมือเพื่อดูประวัติ';
+                    document.getElementById('admin-user-detail-table').innerHTML = `<tr><td colspan="4" class="p-4 text-center text-gray-400">ยังไม่ได้เลือกสมาชิก</td></tr>`;
+                    document.getElementById('admin-user-detail-footer').classList.add('hidden');
+                });
+            }
+        }
+
+        // อนุมัติ/ปฏิเสธ คำขอแลกของรางวัล (พร้อมใส่เหตุผลเมื่อกดปฏิเสธ)
+        function reviewRewardClaim(claimId, userEmail, cost, action) {
+            const safeKey = userEmail.replace(/\./g, ',');
+            let reason = "";
+
+            if (action === 'reject') {
+                reason = prompt("โปรดระบุเหตุผลที่ปฏิเสธการแลกของรางวัล:");
+                if (reason === null) return; // กดยกเลิก
+                if (!reason.trim()) reason = "ไม่ระบุเหตุผล";
+            }
+
+            database.ref('users/' + safeKey).once('value', (snapshot) => {
+                let userData = snapshot.val() || { points: 0 };
+
+                if (action === 'reject') {
+                    userData.points = (userData.points || 0) + cost; // คืนคะแนน
+                }
+
+                const updates = {};
+                updates['reward_claims/' + claimId + '/status'] = action === 'approve' ? 'อนุมัติแล้ว' : 'ปฏิเสธ (คืนคะแนน)';
+                if (action === 'reject') {
+                    updates['reward_claims/' + claimId + '/reason'] = reason;
+                    updates['users/' + safeKey] = userData;
+                }
+
+                database.ref().update(updates).then(() => {
+                    alert(action === 'approve' ? 'อนุมัติการมอบของรางวัลเรียบร้อย!' : 'ปฏิเสธคำขอและคืนคะแนนให้ผู้ใช้เรียบร้อยแล้ว');
+                });
+            });
+        }
+
+        function renderAdminUserDetail(email) {
+            document.getElementById('admin-selected-user-title').innerText = `📜 ประวัติภารกิจของ: ${email}`;
+            const tbody = document.getElementById('admin-user-detail-table');
+            const footer = document.getElementById('admin-user-detail-footer');
+            tbody.innerHTML = '';
+
+            const userMissions = allMissionsCache.filter(m => m.userEmail === email);
+
+            if (userMissions.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-gray-400">ไม่พบประวัติภารกิจของสมาชิกท่านนี้</td></tr>`;
+                footer.classList.add('hidden');
+                return;
+            }
+
+            let totalApproved = 0;
+            userMissions.reverse().forEach(m => {
+                let badgeStyle = 'text-amber-700 bg-amber-100';
+                let earnedPoints = 0;
+                let reasonText = m.reason ? `<span class="block text-[10px] text-red-500 mt-0.5">เหตุผล: ${m.reason}</span>` : '';
+
+                if (m.status === 'อนุมัติแล้ว') {
+                    badgeStyle = 'text-emerald-700 bg-emerald-100';
+                    earnedPoints = getPointsFromMissionName(m.missionName);
+                    totalApproved += earnedPoints;
+                } else if (m.status === 'ปฏิเสธ') {
+                    badgeStyle = 'text-red-700 bg-red-100';
+                }
+
+                tbody.innerHTML += `
+                    <tr class="border-b border-stone-100 hover:bg-stone-50">
+                        <td class="p-2 text-stone-700">${m.missionName} <span class="block text-[10px] text-gray-400">${m.timestamp}</span></td>
+                        <td class="p-2"><img src="${m.image}" onclick="openImageModal('${m.image}')" class="w-9 h-9 object-cover rounded-lg border cursor-pointer"></td>
+                        <td class="p-2"><span class="px-2 py-0.5 rounded-sm font-semibold text-xs ${badgeStyle}">${m.status}</span>${reasonText}</td>
+                        <td class="p-2 text-right font-bold ${earnedPoints > 0 ? 'text-emerald-600' : 'text-gray-400'}">${earnedPoints > 0 ? '+' + earnedPoints : '0'} คะแนน</td>
+                    </tr>
+                `;
+            });
+
+            document.getElementById('admin-user-total-approved-points').innerText = `${totalApproved} คะแนน`;
+            footer.classList.remove('hidden');
+        }
+
+        // อนุมัติ/ปฏิเสธ ภารกิจ (พร้อมใส่เหตุผลเมื่อกดปฏิเสธ)
+        function reviewMission(missionId, userEmail, action) {
+            const safeKey = userEmail.replace(/\./g, ',');
+            let reason = "";
+
+            if (action === 'reject') {
+                reason = prompt("โปรดระบุเหตุผลที่ปฏิเสธภารกิจนี้:");
+                if (reason === null) return; // กดยกเลิก
+                if (!reason.trim()) reason = "ไม่ระบุเหตุผล";
+            }
+            
+            database.ref('users/' + safeKey).once('value', (snapshot) => {
+                if(!snapshot.exists()) return;
+                let userData = snapshot.val();
+                
+                database.ref('missions/' + missionId).once('value', (mSnapshot) => {
+                    const mission = mSnapshot.val();
+                    let pt = 0, co2 = 0;
+                    
+                    if (action === 'approve') {
+                        pt = getPointsFromMissionName(mission.missionName);
+                        
+                        if (mission.missionName.includes("กระบอกน้ำ")) co2 = 0.5;
+                        else if (mission.missionName.includes("กล่องข้าว")) co2 = 0.7;
+                        else if (mission.missionName.includes("ทิ้งขยะ")) co2 = 0.4;
+                        else if (mission.missionName.includes("งดถุงพลาสติก") || mission.missionName.includes("ปฏิเสธรับถุง")) co2 = 0.8;
+                        else if (mission.missionName.includes("เดินหรือปั่นจักรยาน")) co2 = 2.0;
+                        else if (mission.missionName.includes("ขนส่งสาธารณะ")) co2 = 2.5;
+                        else if (mission.missionName.includes("ปลูกต้นไม้")) co2 = 5.0;
+                        else if (mission.missionName.includes("จิตอาสา")) co2 = 8.0;
+
+                        userData.points = (userData.points || 0) + pt;
+                        userData.co2 = (userData.co2 || 0) + co2;
+
+                        if (userData.points >= 500) userData.rank = "👑 ปราชญ์แห่งสิ่งแวดล้อม";
+                        else if (userData.points >= 200) userData.rank = "🌳 ผู้พิทักษ์ไพร";
+                        else if (userData.points >= 100) userData.rank = "🌿 ผู้ช่วยรักษ์โลก";
+                        else userData.rank = "🌱 ต้นกล้ารักโลก";
+                    }
+
+                    const updates = {};
+                    updates['missions/' + missionId + '/status'] = action === 'approve' ? 'อนุมัติแล้ว' : 'ปฏิเสธ';
+                    if (action === 'reject') {
+                        updates['missions/' + missionId + '/reason'] = reason;
+                    }
+                    if (action === 'approve') {
+                        updates['users/' + safeKey] = userData;
+                    }
+                    
+                    database.ref().update(updates);
+                });
+            });
+        }
+    </script>
+</body>
+</html>
